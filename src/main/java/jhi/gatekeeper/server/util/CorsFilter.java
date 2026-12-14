@@ -50,15 +50,15 @@ public class CorsFilter implements ContainerRequestFilter, ContainerResponseFilt
 		// the CORS headers here.
 		if (isPreflightRequest(request))
 		{
-			response.getHeaders().add("Access-Control-Allow-Methods", "GET, POST, PATCH, PUT, DELETE, OPTIONS, HEAD");
-			response.getHeaders().add("Access-Control-Allow-Headers",
+			response.getHeaders().putSingle("Access-Control-Allow-Methods", "GET, POST, PATCH, PUT, DELETE, OPTIONS, HEAD");
+			response.getHeaders().putSingle("Access-Control-Allow-Headers",
 				// Whatever other non-standard/safe headers (see list above)
 				// you want the client to be able to send to the server,
 				// put it in this list. And remove the ones you don't want.
 				"X-Requested-With, Authorization, Accept-Version, Accept-Language, Content-MD5, CSRF-Token, Content-Type");
 		}
 
-		response.getHeaders().add("Access-Control-Allow-Credentials", "true");
-		response.getHeaders().add("Access-Control-Allow-Origin", request.getHeaderString("Origin"));
+		response.getHeaders().putSingle("Access-Control-Allow-Credentials", "true");
+		response.getHeaders().putSingle("Access-Control-Allow-Origin", request.getHeaderString("Origin"));
 	}
 }

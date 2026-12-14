@@ -89,7 +89,6 @@ public class DatabaseResource extends PaginatedServerResource
 		{
 			DSLContext context = Database.getContext(conn);
 			SelectWhereStep<Record> step = context.select()
-												  .hint("SQL_CALC_FOUND_ROWS")
 												  .from(DATABASE_SYSTEMS);
 
 			if (databaseId != null)
@@ -112,11 +111,10 @@ public class DatabaseResource extends PaginatedServerResource
 				}
 			}
 
+			long count = previousCount == -1 ? context.fetchCount(step) : previousCount;
 			List<DatabaseSystems> result = setPaginationAndOrderBy(step)
 				.fetch()
 				.into(DatabaseSystems.class);
-
-			Integer count = context.fetchOne("SELECT FOUND_ROWS()").into(Integer.class);
 
 			return new PaginatedResult<>(result, count);
 		}

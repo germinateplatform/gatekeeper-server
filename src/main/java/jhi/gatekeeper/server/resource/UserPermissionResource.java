@@ -70,7 +70,6 @@ public class UserPermissionResource extends PaginatedServerResource
 		{
 			DSLContext context = Database.getContext(conn);
 			SelectWhereStep<Record> step = context.select()
-												  .hint("SQL_CALC_FOUND_ROWS")
 												  .from(VIEW_USER_PERMISSIONS);
 
 			step.where(VIEW_USER_PERMISSIONS.USER_ID.eq(userId));
@@ -90,11 +89,10 @@ public class UserPermissionResource extends PaginatedServerResource
 					step.where(VIEW_USER_PERMISSIONS.SYSTEM_NAME.eq(databaseName));
 			}
 
+			long count = previousCount == -1 ? context.fetchCount(step) : previousCount;
 			List<ViewUserPermissions> result = setPaginationAndOrderBy(step)
 				.fetch()
 				.into(ViewUserPermissions.class);
-
-			Integer count = context.fetchOne("SELECT FOUND_ROWS()").into(Integer.class);
 
 			return new PaginatedResult<>(result, count);
 		}

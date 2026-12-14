@@ -96,7 +96,6 @@ public class UserResource extends PaginatedServerResource
 			AuthenticationFilter.UserDetails userDetails = (AuthenticationFilter.UserDetails) securityContext.getUserPrincipal();
 
 			SelectWhereStep<Record> step = context.select()
-												  .hint("SQL_CALC_FOUND_ROWS")
 												  .from(VIEW_USER_DETAILS);
 
 			if (userId != null)
@@ -155,11 +154,10 @@ public class UserResource extends PaginatedServerResource
 				}
 			}
 
+			long count = previousCount == -1 ? context.fetchCount(step) : previousCount;
 			List<ViewUserDetails> result = setPaginationAndOrderBy(step)
 											   .fetch()
 											   .into(ViewUserDetails.class);
-
-			Integer count = context.fetchOne("SELECT FOUND_ROWS()").into(Integer.class);
 
 			return new PaginatedResult<>(result, count);
 		}

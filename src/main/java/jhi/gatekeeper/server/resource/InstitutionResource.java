@@ -52,16 +52,14 @@ public class InstitutionResource extends PaginatedServerResource
 		{
 			DSLContext context = Database.getContext(conn);
 			SelectWhereStep<Record> step = context.select()
-												  .hint("SQL_CALC_FOUND_ROWS")
 												  .from(INSTITUTIONS);
 
 			if (institutionId != null)
 				step.where(INSTITUTIONS.ID.eq(institutionId));
 
+			Integer count = context.fetchOne("SELECT FOUND_ROWS()").into(Integer.class);
 			List<Institutions> result = setPaginationAndOrderBy(step)
 				.fetchInto(Institutions.class);
-
-			Integer count = context.fetchOne("SELECT FOUND_ROWS()").into(Integer.class);
 
 			return new PaginatedResult<>(result, count);
 		}

@@ -52,14 +52,16 @@ public class ExistingRequestResource extends PaginatedServerResource
 
 	@POST
 	@Consumes(MediaType.APPLICATION_JSON)
-	@Produces(MediaType.APPLICATION_JSON)
-	public boolean postExistingRequest(NewAccessRequest request)
+	@Produces({MediaType.APPLICATION_JSON, MediaType.TEXT_PLAIN})
+	public Response postExistingRequest(NewAccessRequest request)
 			throws IOException, SQLException
 	{
 		if (request == null || request.getUserId() == null || request.getDatabaseSystemId() == null)
 		{
-			resp.sendError(Response.Status.BAD_REQUEST.getStatusCode(), StatusMessage.NOT_FOUND_PAYLOAD.name());
-			return false;
+			return Response.status(Response.Status.BAD_REQUEST)
+			               .entity(StatusMessage.NOT_FOUND_PAYLOAD.name())
+			               .type(MediaType.TEXT_PLAIN)
+			               .build();
 		}
 
 		Locale locale = request.getJavaLocale();
@@ -78,8 +80,10 @@ public class ExistingRequestResource extends PaginatedServerResource
 			// If either are null, fail
 			if (user == null || database == null)
 			{
-				resp.sendError(Response.Status.BAD_REQUEST.getStatusCode(), StatusMessage.NOT_FOUND_USER.name());
-				return false;
+				return Response.status(Response.Status.BAD_REQUEST)
+				               .entity(StatusMessage.NOT_FOUND_USER.name())
+				               .type(MediaType.TEXT_PLAIN)
+				               .build();
 			}
 
 			boolean alreadyHasAccess = context.fetchExists(USER_HAS_ACCESS_TO_DATABASES, USER_HAS_ACCESS_TO_DATABASES.USER_ID.eq(user.getId())
@@ -90,13 +94,17 @@ public class ExistingRequestResource extends PaginatedServerResource
 
 			if (alreadyHasAccess)
 			{
-				resp.sendError(Response.Status.CONFLICT.getStatusCode(), StatusMessage.CONFLICT_USER_ALREADY_HAS_ACCESS.name());
-				return false;
+				return Response.status(Response.Status.CONFLICT)
+				               .entity(StatusMessage.CONFLICT_USER_ALREADY_HAS_ACCESS.name())
+				               .type(MediaType.TEXT_PLAIN)
+				               .build();
 			}
 			if (alreadyRequested)
 			{
-				resp.sendError(Response.Status.CONFLICT.getStatusCode(), StatusMessage.CONFLICT_USER_ALREADY_REQUESTED_ACCESS.name());
-				return false;
+				return Response.status(Response.Status.CONFLICT)
+				               .entity(StatusMessage.CONFLICT_USER_ALREADY_REQUESTED_ACCESS.name())
+				               .type(MediaType.TEXT_PLAIN)
+				               .build();
 			}
 
 			if (request.getNeedsApproval() == 1)
@@ -107,7 +115,7 @@ public class ExistingRequestResource extends PaginatedServerResource
 				int result = record.store();
 				Email.sendAwaitingApproval(locale, user);
 				Email.sendAdministratorNotification(locale, database, true);
-				return result > 0;
+				return Response.ok(result > 0).build();
 			}
 			else
 			{
@@ -119,14 +127,16 @@ public class ExistingRequestResource extends PaginatedServerResource
 				decision.setJavaLocale(locale);
 				ExistingRequestDecisionResource.decide(record.getId(), decision, resp);
 				Email.sendAdministratorNotification(locale, database, false);
-				return true;
+				return Response.ok(true).build();
 			}
 		}
 		catch (EmailException e)
 		{
 			e.printStackTrace();
-			resp.sendError(Response.Status.SERVICE_UNAVAILABLE.getStatusCode(), StatusMessage.UNAVAILABLE_EMAIL.name());
-			return false;
+			return Response.status(Response.Status.SERVICE_UNAVAILABLE)
+			               .entity(StatusMessage.UNAVAILABLE_EMAIL.name())
+			               .type(MediaType.TEXT_PLAIN)
+			               .build();
 		}
 	}
 
@@ -140,7 +150,8 @@ public class ExistingRequestResource extends PaginatedServerResource
 		try (Connection conn = Database.getConnection())
 		{
 			DSLContext context = Database.getContext(conn);
-			SelectConditionStep<Record> step = context.select().hint("SQL_CALC_FOUND_ROWS").from(VIEW_ACCESS_REQUEST_USER_DETAILS)
+			SelectConditionStep<Record> step = context.select()
+													  .from(VIEW_ACCESS_REQUEST_USER_DETAILS)
 													  .where(VIEW_ACCESS_REQUEST_USER_DETAILS.HAS_BEEN_REJECTED.eq((byte) 0));
 
 			if (requestId != null)
@@ -156,11 +167,10 @@ public class ExistingRequestResource extends PaginatedServerResource
 																  .or(VIEW_ACCESS_REQUEST_USER_DETAILS.ADDRESS.contains(query))
 																  .or(VIEW_ACCESS_REQUEST_USER_DETAILS.FULL_NAME.contains(query)));
 
+			long count = previousCount == -1 ? context.fetchCount(step) : previousCount;
 			List<ViewAccessRequestUserDetails> result = setPaginationAndOrderBy(step)
 					.fetch()
 					.into(ViewAccessRequestUserDetails.class);
-
-			Integer count = context.fetchOne("SELECT FOUND_ROWS()").into(Integer.class);
 
 			return new PaginatedResult<>(result, count);
 		}

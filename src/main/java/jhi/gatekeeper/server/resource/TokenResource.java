@@ -18,7 +18,10 @@ package jhi.gatekeeper.server.resource;
 
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.*;
+import jhi.gatekeeper.resource.*;
 import jhi.gatekeeper.server.*;
+import jhi.gatekeeper.server.auth.BCrypt;
+import jhi.gatekeeper.server.database.tables.pojos.*;
 import jhi.gatekeeper.server.database.tables.records.UsersRecord;
 import jhi.gatekeeper.server.util.Secured;
 import org.jooq.DSLContext;
@@ -28,14 +31,10 @@ import java.sql.*;
 import java.util.*;
 import java.util.logging.*;
 
-import jhi.gatekeeper.resource.*;
-import jhi.gatekeeper.server.auth.*;
-import jhi.gatekeeper.server.database.tables.pojos.*;
-
-import static jhi.gatekeeper.server.database.tables.DatabaseSystems.*;
-import static jhi.gatekeeper.server.database.tables.UserHasAccessToDatabases.*;
-import static jhi.gatekeeper.server.database.tables.UserTypes.*;
-import static jhi.gatekeeper.server.database.tables.Users.*;
+import static jhi.gatekeeper.server.database.tables.DatabaseSystems.DATABASE_SYSTEMS;
+import static jhi.gatekeeper.server.database.tables.UserHasAccessToDatabases.USER_HAS_ACCESS_TO_DATABASES;
+import static jhi.gatekeeper.server.database.tables.UserTypes.USER_TYPES;
+import static jhi.gatekeeper.server.database.tables.Users.USERS;
 
 /**
  * {@link ContextResource} handling {@link TokenResource} requests.
@@ -52,7 +51,7 @@ public class TokenResource extends ContextResource
 	@Consumes(MediaType.APPLICATION_JSON)
 	@Produces(MediaType.APPLICATION_JSON)
 	public boolean deleteToken(Users user)
-		throws IOException
+			throws IOException
 	{
 		if (user == null)
 		{
@@ -84,9 +83,9 @@ public class TokenResource extends ContextResource
 
 	@POST
 	@Consumes(MediaType.APPLICATION_JSON)
-	@Produces(MediaType.APPLICATION_JSON)
-	public Token postToken(Users request)
-		throws IOException, SQLException
+	@Produces({MediaType.APPLICATION_JSON, MediaType.TEXT_PLAIN})
+	public Response postToken(Users request)
+			throws IOException, SQLException
 	{
 		boolean canAccess;
 		String token;
@@ -98,24 +97,24 @@ public class TokenResource extends ContextResource
 		{
 			DSLContext context = Database.getContext(conn);
 			user = context.selectFrom(USERS)
-						  .where(USERS.USERNAME.eq(request.getUsername()))
-						  .fetchAny();
+			              .where(USERS.USERNAME.eq(request.getUsername()))
+			              .fetchAny();
 
 			if (user != null)
 			{
 				canAccess = BCrypt.checkpw(request.getPassword(), user.getPassword());
 
 				type = context.select(USER_TYPES.ID, USER_TYPES.DESCRIPTION)
-							  .from(USER_TYPES)
-							  .leftJoin(USER_HAS_ACCESS_TO_DATABASES).on(USER_TYPES.ID.eq(USER_HAS_ACCESS_TO_DATABASES.USER_TYPE_ID))
-							  .leftJoin(DATABASE_SYSTEMS).on(DATABASE_SYSTEMS.ID.eq(USER_HAS_ACCESS_TO_DATABASES.DATABASE_ID))
-							  .leftJoin(USERS).on(USERS.ID.eq(USER_HAS_ACCESS_TO_DATABASES.USER_ID))
-							  .where(USERS.ID.eq(user.getId()))
-							  .and(DATABASE_SYSTEMS.SYSTEM_NAME.eq("gatekeeper"))
-							  .and(DATABASE_SYSTEMS.SERVER_NAME.eq("--"))
-							  .and(USERS.HAS_ACCESS_TO_GATEKEEPER.eq((byte) 1))
-							  .fetchOptionalInto(UserTypes.class)
-							  .orElse(null);
+				              .from(USER_TYPES)
+				              .leftJoin(USER_HAS_ACCESS_TO_DATABASES).on(USER_TYPES.ID.eq(USER_HAS_ACCESS_TO_DATABASES.USER_TYPE_ID))
+				              .leftJoin(DATABASE_SYSTEMS).on(DATABASE_SYSTEMS.ID.eq(USER_HAS_ACCESS_TO_DATABASES.DATABASE_ID))
+				              .leftJoin(USERS).on(USERS.ID.eq(USER_HAS_ACCESS_TO_DATABASES.USER_ID))
+				              .where(USERS.ID.eq(user.getId()))
+				              .and(DATABASE_SYSTEMS.SYSTEM_NAME.eq("gatekeeper"))
+				              .and(DATABASE_SYSTEMS.SERVER_NAME.eq("--"))
+				              .and(USERS.HAS_ACCESS_TO_GATEKEEPER.eq((byte) 1))
+				              .fetchOptionalInto(UserTypes.class)
+				              .orElse(null);
 
 				if (type != null)
 					userType = type.getDescription();
@@ -130,8 +129,10 @@ public class TokenResource extends ContextResource
 			else
 			{
 				Logger.getLogger("").log(Level.SEVERE, "User not found: " + request.getUsername());
-				resp.sendError(Response.Status.BAD_REQUEST.getStatusCode(), StatusMessage.FORBIDDEN_INVALID_CREDENTIALS.name());
-				return null;
+				return Response.status(Response.Status.BAD_REQUEST)
+				               .entity(StatusMessage.FORBIDDEN_INVALID_CREDENTIALS.name())
+				               .type(MediaType.TEXT_PLAIN)
+				               .build();
 			}
 		}
 
@@ -147,9 +148,9 @@ public class TokenResource extends ContextResource
 			{
 				DSLContext context = Database.getContext(conn);
 				context.update(USERS)
-					   .set(USERS.PASSWORD, saltedPassword)
-					   .where(USERS.ID.eq(user.getId()))
-					   .execute();
+				       .set(USERS.PASSWORD, saltedPassword)
+				       .where(USERS.ID.eq(user.getId()))
+				       .execute();
 			}
 			catch (SQLException e)
 			{
@@ -159,10 +160,12 @@ public class TokenResource extends ContextResource
 		}
 		else
 		{
-			resp.sendError(Response.Status.FORBIDDEN.getStatusCode(), StatusMessage.FORBIDDEN_INVALID_CREDENTIALS.name());
-			return null;
+			return Response.status(Response.Status.FORBIDDEN)
+			               .entity(StatusMessage.FORBIDDEN_INVALID_CREDENTIALS.name())
+			               .type(MediaType.TEXT_PLAIN)
+			               .build();
 		}
 
-		return new Token(token, user.getId(), user.getUsername(), user.getFullName(), user.getEmailAddress(), type, AuthenticationFilter.AGE, System.currentTimeMillis());
+		return Response.ok(new Token(token, user.getId(), user.getUsername(), user.getFullName(), user.getEmailAddress(), type, AuthenticationFilter.AGE, System.currentTimeMillis())).build();
 	}
 }
